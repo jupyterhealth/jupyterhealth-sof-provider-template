@@ -127,8 +127,14 @@ def fetch(
         if all_obs.empty or code_col is None:
             df = all_obs.copy()  # nothing to split on; pass through (e.g. empty result)
         else:
+            # Match the measure, not one schema version: JHE can hold the same measure
+            # under several (heart rate as omh:heart-rate:2.0 and :3.0). The trailing
+            # colon keeps omh:heart-rate from matching omh:heart-rate-variability.
+            codes = all_obs[code_col].astype(str)
+            measure = wanted.rsplit(":", 1)[0] + ":"
+            versioned = wanted.startswith(("omh:", "ieee:")) and wanted.count(":") == 2
             df = (
-                all_obs[all_obs[code_col].astype(str) == wanted]
+                all_obs[codes.str.startswith(measure) if versioned else codes == wanted]
                 .dropna(axis=1, how="all")
                 .copy()
             )
