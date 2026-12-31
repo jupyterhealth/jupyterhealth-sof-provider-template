@@ -218,3 +218,30 @@ def test_fetch_returns_ieee_coded_rows_server_filtering_would_drop(monkeypatch):
     result = jhe_data.fetch(_context(), types=["sleep"], client=client)
     assert len(result["sleep"]) == 1  # the IEEE-coded sleep row, split client-side
     assert client.calls[0][1] is None  # fetched unfiltered
+
+
+def test_fetch_returns_every_schema_version_of_a_measure(monkeypatch):
+    # JHE stores heart rate as 2.0 or 3.0 depending on when it was ingested; both are
+    # heart rate. A different measure sharing the name prefix must not match.
+    monkeypatch.setattr(identity.requests, "get", _ehr_get())
+
+    class VersionsClient(FakeClient):
+        def list_observations_df(self, patient_id=None, code=None, limit=2000):
+            return pd.DataFrame(
+                {
+                    "code_coding_0_code": [
+                        "omh:heart-rate:2.0",
+                        "omh:heart-rate:3.0",
+                        "omh:heart-rate-variability:1.0",
+                    ],
+                    "effective_time_frame_date_time": pd.to_datetime(
+                        ["2026-06-01T00:00:00Z"] * 3, utc=True
+                    ),
+                }
+            )
+
+    result = jhe_data.fetch(_context(), types=["heart_rate"], client=VersionsClient())
+    assert sorted(result["heart_rate"]["code_coding_0_code"]) == [
+        "omh:heart-rate:2.0",
+        "omh:heart-rate:3.0",
+    ]
